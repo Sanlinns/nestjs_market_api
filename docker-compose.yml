@@ -1,0 +1,51 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: supermarket_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pos_user
+      POSTGRES_PASSWORD: pos_pass
+      POSTGRES_DB: supermarket_pos
+    ports:
+      # 👉 host ပေါ်မှာ local Postgres ရှိပြီး port conflict ဖြစ်ရင် "5432:5432" ကို "5433:5432" လို့ပြောင်းပါ
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos_user -d supermarket_pos"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@local.test
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - db
+
+  backend:
+    # 👉 သင့် NestJS project အမြစ်မှာ Dockerfile ရှိနေတယ်ဆိုတာ假定
+    build: .
+    container_name: nest_backend
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    # DB up ဖြစ်တာနောက် Access လုပ်ဖို့ migrate + start
+    command: >
+      sh -c "npx prisma migrate deploy && node dist/main.js"
+
+volumes:
+  pgdata:
